@@ -1,3 +1,5 @@
+import Tasks from '../models/Tasks.js';
+
 export default class ProjectController {
   constructor(projectService) {
     this.projectService = projectService;
@@ -116,6 +118,53 @@ export default class ProjectController {
       });
     } catch (err) {
       next(err);
+    }
+  };
+
+  getUserDetailsByProject = async (req, res, next) => {
+    try {
+      const userId = req.user._id;
+      const projectId = req.params.projectId;
+
+      const project = await this.projectService.getProjectById(projectId);
+      // const project = await Project.findById(projectId).lean();
+      if (!project) {
+        return res.status(404).json({
+          success: false,
+          message: 'Project not found',
+        });
+      }
+
+      const stats = await Tasks.aggregate([
+        {
+          $match: {
+            projectId: new mongoose.Types.ObjectId(projectId),
+            assignee: new mongoose.Types.ObjectId(userId),
+          },
+        },
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+          },
+        },
+      ]);
+
+      const response = project.columns.map((col) => {
+        const match = stats.find((s) => String(s) === String(col));
+        return {
+          column: col,
+          // color: col.color || '#6366f1',
+          count: match ? match.count : 0,
+        };
+      });
+
+      res.json({
+        success: true,
+        result: response,
+      });
+    } catch (error) {
+      next(error);
     }
   };
 }
